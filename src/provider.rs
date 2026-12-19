@@ -49,8 +49,8 @@ pub fn rocm_provider_metadata() -> ProviderMetadata {
         ROCM_PROVIDER_NAME,
         ROCM_PROVIDER_VERSION,
         ROCM_PROVIDER_VENDOR,
-        "Device-discovery skeleton for the AMD ROCm/HIP runtime -- no compute \
-         Kernels implemented yet (see this crate's own README)",
+        "AMD ROCm/HIP device discovery only; no hardware-qualified compute \
+         profile is available (see this crate's own README)",
     )
 }
 
@@ -176,5 +176,17 @@ mod tests {
     fn devices_are_empty_without_a_real_rocm_runtime() {
         let provider = RocmProvider::new();
         assert!(provider.devices().is_empty());
+    }
+
+    #[test]
+    fn no_compute_is_advertised_without_a_qualified_profile() {
+        let provider = RocmProvider::new();
+        assert!(provider.devices().is_empty());
+        assert!(
+            provider
+                .metadata()
+                .description
+                .contains("no hardware-qualified compute profile")
+        );
     }
 }

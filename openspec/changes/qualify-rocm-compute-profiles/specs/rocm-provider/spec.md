@@ -9,6 +9,8 @@
 
 The ROCm Provider SHALL advertise no compute Kernels in its discovery-only profile. A separately enabled compute profile MAY advertise only operators, dtypes, layouts and Device versions proven through real target hardware conformance and real-checkpoint validation. Missing drivers, unsupported operations and unqualified profiles SHALL remain explicitly unavailable or Unsupported. Native library loading and delegated execution SHALL remain inside the Provider; qualification of one vendor/profile SHALL NOT imply another profile is supported.
 
+The initial supported profile for this change is discovery-only with an empty compute advertisement. No AMD hardware qualification or compute profile is available in this implementation. A HIP library load or device count alone SHALL NOT enable compute or imply model-execution readiness.
+
 #### Scenario: Discovery without qualified compute
 
 - **WHEN** a real Device is enumerated but no compute profile has passed target qualification
