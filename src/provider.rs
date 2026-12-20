@@ -49,8 +49,8 @@ pub fn rocm_provider_metadata() -> ProviderMetadata {
         ROCM_PROVIDER_NAME,
         ROCM_PROVIDER_VERSION,
         ROCM_PROVIDER_VENDOR,
-        "Device-discovery skeleton for the AMD ROCm/HIP runtime -- no compute \
-         Kernels implemented yet (see this crate's own README)",
+        "AMD ROCm/HIP device discovery only; no hardware-qualified compute \
+         profile is available (see this crate's own README)",
     )
 }
 
@@ -95,16 +95,27 @@ impl RocmProvider {
         // own real C signatures.
         unsafe {
             let hip_init: libloading::Symbol<HipInitFn> = library.get(b"hipInit\0").ok()?;
+            let hip_get_device_count: libloading::Symbol<HipGetDeviceCountFn> =
+                library.get(b"hipGetDeviceCount\0").ok()?;
+            Self::discover_with_hip_calls(*hip_init, *hip_get_device_count)
+        }
+    }
+
+    fn discover_with_hip_calls(
+        hip_init: HipInitFn,
+        hip_get_device_count: HipGetDeviceCountFn,
+    ) -> Option<i32> {
+        // SAFETY: this method is called only with HIP symbols loaded from a
+        // real runtime, or test stubs with the matching C ABI.
+        unsafe {
             if hip_init(0) != HIP_SUCCESS {
                 return None;
             }
-            let hip_get_device_count: libloading::Symbol<HipGetDeviceCountFn> =
-                library.get(b"hipGetDeviceCount\0").ok()?;
             let mut count: std::os::raw::c_int = 0;
-            if hip_get_device_count(&mut count) != HIP_SUCCESS {
+            if hip_get_device_count(&mut count) != HIP_SUCCESS || count <= 0 {
                 return None;
             }
-            if count <= 0 { None } else { Some(count) }
+            Some(count)
         }
     }
 
@@ -176,5 +187,49 @@ mod tests {
     fn devices_are_empty_without_a_real_rocm_runtime() {
         let provider = RocmProvider::new();
         assert!(provider.devices().is_empty());
+    }
+
+    #[test]
+    fn no_compute_is_advertised_without_a_qualified_profile() {
+        let provider = RocmProvider::new();
+        assert!(provider.devices().is_empty());
+        assert!(
+            provider
+                .metadata()
+                .description
+                .contains("no hardware-qualified compute profile")
+        );
+    }
+
+    #[test]
+    fn successful_hip_discovery_does_not_make_compute_eligible() {
+        unsafe extern "C" fn hip_init_ok(_: std::os::raw::c_uint) -> std::os::raw::c_int {
+            HIP_SUCCESS
+        }
+        unsafe extern "C" fn hip_device_count_one(
+            count: *mut std::os::raw::c_int,
+        ) -> std::os::raw::c_int {
+            // SAFETY: the caller passes a valid output pointer as HIP does.
+            unsafe { *count = 1 };
+            HIP_SUCCESS
+        }
+
+        let count = RocmProvider::discover_with_hip_calls(hip_init_ok, hip_device_count_one);
+        assert_eq!(count, Some(1));
+
+        let provider = RocmProvider {
+            metadata: rocm_provider_metadata(),
+            device_count: count,
+        };
+        assert_eq!(provider.health(), ProviderHealth::Available);
+        assert!(provider.devices().is_empty());
+        assert!(provider.kernel_advertisements().is_empty());
+        assert!(provider.execution_api().is_none());
+        assert!(
+            provider
+                .metadata()
+                .description
+                .contains("no hardware-qualified compute profile")
+        );
     }
 }
